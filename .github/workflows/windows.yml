@@ -1,0 +1,41 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check disc IDs, tags and folders
+        run: dotnet run --project Tests -c Release
+      - name: Build portable app
+        run: dotnet publish App/KantanCD.csproj -c Release -o artifacts
+      - name: Test UI and Windows MP3 encoder without a drive
+        shell: pwsh
+        run: |
+          $app = Start-Process .\artifacts\KantanCD.exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(90000)) { $app.Kill(); throw 'Timed out' }
+          if (Test-Path smoke-error.txt) { Get-Content smoke-error.txt }
+          if ($app.ExitCode -ne 0) { throw "Smoke test failed ($($app.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview
+          path: preview.png
+      - name: Prepare distribution
+        run: Copy-Item NOTICE.txt,README.md artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KantanCD-win-x64
+          path: artifacts/

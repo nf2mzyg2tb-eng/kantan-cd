@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+.DS_Store
+artifacts/
+*.mp3
+*.wav
+*.pdb
+*.log
+Assets/アイコン案.md
