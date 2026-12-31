@@ -24,10 +24,22 @@ public sealed class Catalog
         await Rate.WaitAsync(token);
         try
         {
-            using var reply = await Http.GetAsync("https://musicbrainz.org/ws/2/" + path + "&fmt=json", token);
-            if (reply.StatusCode == HttpStatusCode.NotFound) return JsonDocument.Parse("{}");
-            reply.EnsureSuccessStatusCode();
-            return JsonDocument.Parse(await reply.Content.ReadAsByteArrayAsync(token));
+            for (int attempt = 0; ; attempt++)
+            {
+                using var reply = await Http.GetAsync("https://musicbrainz.org/ws/2/" + path + "&fmt=json", token);
+                if (reply.StatusCode == HttpStatusCode.NotFound) return JsonDocument.Parse("{}");
+                if (attempt == 0 && reply.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests)
+                {
+                    var delay = reply.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(3);
+                    if (delay <= TimeSpan.FromSeconds(10))
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Max(2,delay.TotalSeconds)),token);
+                        continue;
+                    }
+                }
+                reply.EnsureSuccessStatusCode();
+                return JsonDocument.Parse(await reply.Content.ReadAsByteArrayAsync(token));
+            }
         }
         finally { _ = Task.Delay(1050).ContinueWith(_ => Rate.Release(), TaskScheduler.Default); }
     }
@@ -83,16 +95,22 @@ public sealed class Catalog
         var words = Regex.Replace(title, @"[^\p{L}\p{N}\p{M}]+", " ").Trim();
         if (words.Length == 0) return [];
         string query = Uri.EscapeDataString($"release:\"{words}\" AND status:official");
-        using var search = await Request($"release/?query={query}&limit=30", token);
+        using var search = await Request($"release?query={query}&limit=30", token);
         List<Album> matches = [];
         var relevant = Items(search.RootElement, "releases")
-            .Where(r => Items(r,"media").Any(m => Get(m, "track-count") == cd.Count.ToString()))
+            .Where(r => Get(r, "track-count") == cd.Count.ToString() ||
+                        Items(r,"media").Any(m => Get(m, "track-count") == cd.Count.ToString()))
             .OrderByDescending(r=>Get(r,"country")=="JP").Take(5);
         foreach (var r in relevant)
         {
             if (!Guid.TryParse(Get(r, "id"), out var id)) continue;
-            using var info = await Request($"release/{id}?inc=recordings+artist-credits", token);
-            matches.AddRange(Parse(info.RootElement, cd, false));
+            try
+            {
+                using var info = await Request($"release/{id}?inc=recordings+artist-credits", token);
+                matches.AddRange(Parse(info.RootElement, cd, false));
+            }
+            catch (HttpRequestException) when (matches.Count>0) { break; }
+            if (matches.Count>=4) break;
         }
         return matches;
     }

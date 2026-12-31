@@ -272,7 +272,7 @@ public partial class MainWindow : Window
         if(album is not Album a || disc is not Disc cd)return;
         var view=new Grid();
         view.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(46,GridUnitType.Star)});
-        view.ColumnDefinitions.Add(new ColumnDefinition());
+        view.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54,GridUnitType.Star)});
         var left=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,18,0)};
         var cover=new Viewbox{MaxWidth=226,StretchDirection=StretchDirection.DownOnly,Child=Artwork(a,171,spin)};
         left.Children.Add(cover);
@@ -289,7 +289,8 @@ public partial class MainWindow : Window
         {
             var row=new DockPanel();
             var num=Text($"{i+1:00}",14,Muted);num.Width=34;DockPanel.SetDock(num,Dock.Left);
-            var length=Text(TimeSpan.FromSeconds(Math.Round(cd.Length(i)/75.0)).ToString(@"m\:ss"),14,Muted);
+            int seconds=(int)Math.Round(cd.Length(i)/75.0);
+            var length=Text($"{seconds/60}:{seconds%60:00}",14,Muted);
             length.Width=54;DockPanel.SetDock(length,Dock.Right);
             var song=Text(a.Songs[i].Title,16,Ink,true);
             titles.Add(song);song.TextAlignment=TextAlignment.Left;
@@ -426,6 +427,8 @@ public partial class MainWindow : Window
         var png=new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(pixels));
         using(var file=File.Create("preview.png"))png.Save(file);
+        if(titles.Any(t=>t.ActualWidth<120 || t.ActualHeight<12 || !t.IsVisible))
+            throw new InvalidOperationException("Track titles are not visible.");
         Search(null);Manual("テスト"); Choices([album,album],session.Token);
         Ready();
         await Rip("",Enumerable.Range(0,8).ToArray());

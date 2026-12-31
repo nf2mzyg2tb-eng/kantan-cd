@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
@@ -28,14 +28,14 @@ jobs:
           if (-not $app.WaitForExit(90000)) { $app.Kill(); throw 'Timed out' }
           if (Test-Path smoke-error.txt) { Get-Content smoke-error.txt }
           if ($app.ExitCode -ne 0) { throw "Smoke test failed ($($app.ExitCode))" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: preview
           path: preview.png
       - name: Prepare distribution
         run: Copy-Item NOTICE.txt,README.md artifacts/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: KantanCD-win-x64
           path: artifacts/
