@@ -43,7 +43,7 @@ public record Disc(string Drive, int[] Frames)
 
 public record Song(string Title, string Artist);
 public record Album(string Title, string Artist, Song[] Songs, int Number = 1, int Total = 1,
-    string Release = "", string Edition = "", byte[]? Art = null)
+    string Release = "", string Edition = "", byte[]? Art = null, bool Review = false)
 {
     public string FileName(int i)
     {

@@ -67,3 +67,29 @@ try
     Check(before.SequenceEqual(File.ReadAllBytes(path)) && !Directory.EnumerateFiles(initial.Path,"*.part").Any(),"never overwrite");
 }
 finally {Directory.Delete(folder,true);}
+
+var cd2 = new Disc("D:",[150,15150,30150]);
+using var nearby=JsonDocument.Parse("""
+{"releases":[{"id":"e8abe970-d9c7-4ad7-a1cc-4e72ac997c23","title":"空",
+"media":[{"position":1,"tracks":[{"title":"上","length":200000},{"title":"下","length":201000}]}]}]}
+""");
+Check(Catalog.FromDisc(nearby.RootElement,cd2).Single().Review,"similar CD requires confirmation");
+Check(Catalog.FromDisc(nearby.RootElement,new Disc("D:",[150,5000,30150])).Count==0,"reject unrelated durations");
+Check(!Catalog.FromDisc(fixture.RootElement,disc).Single().Review,"direct Disc ID match");
+using var storeSearch=JsonDocument.Parse("""
+{"results":[{"collectionId":91,"collectionType":"Album","collectionName":"海と空","artistName":"夏","trackCount":1},
+{"collectionId":92,"collectionType":"Album","collectionName":"海と空","artistName":"夏","trackCount":2},
+{"collectionId":93,"collectionType":"Album","collectionName":"別作品","artistName":"春","trackCount":2}]}
+""");
+Check(JapanCatalog.Candidates(storeSearch.RootElement,"海と空",2).Single()==92,"ignore wrong counts and irrelevant albums");
+Check(JapanCatalog.Candidates(storeSearch.RootElement,"夏",2).Single()==92,"Japanese artist query");
+using var storeSongs=JsonDocument.Parse("""
+{"results":[{"collectionId":92,"wrapperType":"collection","collectionName":"海と空","artistName":"夏","trackCount":2},
+{"collectionId":92,"kind":"song","discNumber":1,"discCount":1,"trackNumber":2,"trackName":"雲","trackTimeMillis":199000},
+{"collectionId":92,"kind":"song","discNumber":1,"discCount":1,"trackNumber":1,"trackName":"波","trackTimeMillis":200000}]}
+""");
+var found=JapanCatalog.Albums(storeSongs.RootElement,92,cd2).Single();
+Check(found.Songs[0]==new Song("波","夏") && found.FileName(1)=="02_雲.mp3","store track order and artist fallback");
+Check(JapanCatalog.Albums(storeSongs.RootElement,92,disc).Count==0,"reject incomplete digital edition");
+Check(TrackList.Parse("\uFEFFアルバム名：春\r\nアーティスト：花\r\n花見\r\n桜\r\n",2)?.Titles[1]=="桜","paste album & tracks");
+Check(TrackList.Parse("A\nB",2)?.Titles[0]=="A" && TrackList.Parse("A\nB",3)==null,"paste count validation");

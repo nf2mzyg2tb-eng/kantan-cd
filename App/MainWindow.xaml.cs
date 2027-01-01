@@ -67,7 +67,7 @@ public partial class MainWindow : Window
     static TextBlock Text(string text, double size=16, Brush? color=null, bool bold=false) =>
         new(){Text=text,FontSize=size,Foreground=color??Ink,FontWeight=bold?FontWeights.Bold:FontWeights.Normal,
             TextWrapping=TextWrapping.Wrap, TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-    static Button ActionButton(string text, Action click, bool secondary=false)
+    static Button ActionButton(string text, Action? click, bool secondary=false)
     {
         var b=new Button {Content=Text(text,secondary?16:20,secondary?Purple:Brushes.White,true),
             MaxWidth=310,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=secondary?46:58};
@@ -78,7 +78,7 @@ public partial class MainWindow : Window
             b.Background=new LinearGradientBrush(Color.FromRgb(134,82,201),Color.FromRgb(104,61,202),6);
             b.Effect=new DropShadowEffect{BlurRadius=15,Direction=270,ShadowDepth=5,Opacity=.22,Color=Colors.Indigo};
         }
-        b.Click+=(_,_)=>click();
+        if(click!=null)b.Click+=(_,_)=>click();
         return b;
     }
     void Add(FrameworkElement item, double gap=18)
@@ -182,7 +182,7 @@ public partial class MainWindow : Window
             var results=await catalog.Find(cd,query,token);
             token.ThrowIfCancellationRequested();
             if(results.Count==0){ Search(query); return; }
-            if(results.Count==1 && query==null)
+            if(results.Count==1 && query==null && !results[0].Review)
             {
                 var match=results[0];
                 var bytes=await Catalog.Cover(match,token);
@@ -199,10 +199,11 @@ public partial class MainWindow : Window
     {
         Clear();
         Heading(offline?"CD情報に接続できませんでした":previous==null?"曲名が見つかりませんでした":"一致するCDがありません");
-        var entry=Entry("アルバム名",previous??"");
+        var entry=Entry("アルバム名・アーティスト名",previous??"");
+        Add(Text($"全{disc?.Count}曲　｜　検索先　MusicBrainz・iTunes Store",13,Muted),9);
         var search=ActionButton("探す",()=>{if(entry.Text.Trim()!="")_=Find(entry.Text.Trim());});
         search.IsDefault=true;Add(search);
-        if(previous!=null||offline)Add(ActionButton("自分で曲名を入力する",()=>Manual(entry.Text.Trim()),true));
+        Add(ActionButton("自分で曲名を入力する",()=>Manual(entry.Text.Trim()),true));
         entry.Focus();
     }
     TextBox Entry(string label,string value="")
@@ -220,7 +221,27 @@ public partial class MainWindow : Window
         Clear();Heading("曲名を入力してください");
         var name=Entry("アルバム名",title);
         var artist=Entry("アーティスト名");
+        var paste=ActionButton("曲名をまとめて貼り付け",null,true);
+        Add(paste,12);
         var tracks=Enumerable.Range(1,disc.Count).Select(i=>Entry($"{i:00}　曲名")).ToArray();
+        paste.Click+=(_,_)=>{
+            try
+            {
+                var pasted=TrackList.Parse(Clipboard.GetText(),tracks.Length);
+                if(pasted==null)
+                {
+                    MessageBox.Show(this,$"曲名を1行に1曲ずつ、{tracks.Length}曲分コピーしてください。","かんたんCD");
+                    return;
+                }
+                if(tracks.Any(t=>t.Text.Length>0) && MessageBox.Show(this,"入力した曲名を置き換えますか？","かんたんCD",
+                    MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                if(pasted.Album!="")name.Text=pasted.Album;
+                if(pasted.Artist!="")artist.Text=pasted.Artist;
+                for(int i=0;i<tracks.Length;i++)tracks[i].Text=pasted.Titles[i];
+            }
+            catch(System.Runtime.InteropServices.COMException)
+            { MessageBox.Show(this,"もう一度コピーしてからお試しください。","かんたんCD"); }
+        };
         Add(ActionButton("入力を終える",()=>{
             var missing=tracks.Prepend(name).FirstOrDefault(t=>string.IsNullOrWhiteSpace(t.Text));
             if(missing!=null){missing.Focus();missing.BringIntoView();return;}
@@ -231,7 +252,7 @@ public partial class MainWindow : Window
     }
     void Choices(List<Album> list,CancellationToken token)
     {
-        Clear();Heading("どちらのCDですか？");
+        Clear();Heading(list.Count==1?"このアルバムですか？":"どちらのCDですか？");
         var tiles=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,MaxWidth=470};
         foreach(var record in list)
         {
@@ -241,7 +262,7 @@ public partial class MainWindow : Window
             panel.Children.Add(Text(choice.Title,17,Ink,true));
             panel.Children.Add(Text(choice.Artist,14,Muted));
             panel.Children.Add(Text(choice.Edition,13,Muted));
-            var tile=ActionButton(choice.Title,()=>Choose(choice),true);
+            var tile=ActionButton(choice.Title,()=>Choose(choice with { Review=true }),true);
             tile.Content=panel;tile.Margin=new Thickness(6);
             tiles.Children.Add(tile);
             _=LoadArt();
@@ -253,7 +274,7 @@ public partial class MainWindow : Window
                 panel.Children.RemoveAt(0);panel.Children.Insert(0,Artwork(choice,122));
             }
         }
-        Add(tiles);Add(ActionButton("この中にはない",()=>Search(null),true));
+        Add(tiles);Add(ActionButton(list.Count==1?"もう一度探す":"この中にはない",()=>Search(null),true));
     }
     void Choose(Album choice)
     {
@@ -265,6 +286,7 @@ public partial class MainWindow : Window
         ShowAlbum(false);
         Add(ActionButton("↓　取り込む",Begin),28);
         Add(Text("保存先　デスクトップ",14,Muted),14);
+        if(album?.Review==true) Add(ActionButton("別のアルバムを探す",()=>Search(null),true),11);
     }
     void ShowAlbum(bool spin)
     {
@@ -429,7 +451,13 @@ public partial class MainWindow : Window
         using(var file=File.Create("preview.png"))png.Save(file);
         if(titles.Any(t=>t.ActualWidth<120 || t.ActualHeight<12 || !t.IsVisible))
             throw new InvalidOperationException("Track titles are not visible.");
-        Search(null);Manual("テスト"); Choices([album,album],session.Token);
+        Search(null);
+        if(Body.Children.OfType<Button>().Count()!=2)throw new InvalidOperationException("Search screen");
+        Manual("テスト");
+        if(Body.Children.OfType<TextBox>().Count()!=10)throw new InvalidOperationException("Manual input");
+        Choices([album with{Release="itunes:100",Edition="配信版"}],session.Token);
+        if(!Body.Children.OfType<TextBlock>().Any(x=>x.Text.Contains("このアルバム")))throw new InvalidOperationException("Confirm candidate");
+        Choices([album,album],session.Token);
         Ready();
         await Rip("",Enumerable.Range(0,8).ToArray());
         if(!Body.Children.OfType<TextBlock>().Any(x=>x.Text.Contains("終わりました")))throw new InvalidDataException("Demo import");

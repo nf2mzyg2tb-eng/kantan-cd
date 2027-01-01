@@ -15,7 +15,7 @@ public sealed class Catalog
             Timeout = TimeSpan.FromSeconds(12),
             MaxResponseContentBufferSize = 6 * 1024 * 1024
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("KantanCD/0.1.0 ( https://github.com/nf2mzyg2tb-eng/kantan-cd )");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("KantanCD/0.1.1 ( https://github.com/nf2mzyg2tb-eng/kantan-cd )");
         return client;
     }
 
@@ -85,13 +85,56 @@ public sealed class Catalog
         return result;
     }
 
+    public static List<Album> FromDisc(JsonElement root,Disc cd)
+    {
+        var exact=Parse(root,cd,true);
+        if(exact.Count>0)return exact;
+        // A TOC similarity search can return unrelated media on the same release.
+        // Keep only tracks with plausible durations. Never auto-select this result.
+        var possible=Parse(root,cd,false);
+        List<Album> candidates=[];
+        foreach(var release in Items(root,"releases"))
+        foreach(var medium in Items(release,"media"))
+        {
+            var tracks=Items(medium,"tracks").ToArray();
+            if(tracks.Length!=cd.Count || !int.TryParse(Get(medium,"position"),out var position))continue;
+            if(tracks.Where((t,i)=>!int.TryParse(Get(t,"length"),out int ms) ||
+                Math.Abs(ms - cd.Length(i)*1000.0/75)>4000).Any())continue;
+            var album=possible.FirstOrDefault(a=>a.Release==Get(release,"id")&&a.Number==position);
+            if(album!=null)candidates.Add(album with { Review=true, Edition="曲の長さが近いCD　"+album.Edition });
+        }
+        return candidates;
+    }
+
     public async Task<List<Album>> Find(Disc cd, string? title, CancellationToken token)
     {
         if (title == null)
         {
-            using var response = await Request($"discid/{cd.Id}?inc=recordings+artist-credits", token);
-            return Parse(response.RootElement, cd, true);
+            string toc=string.Join("+",new[]{1,cd.Count,cd.Frames[^1]}.Concat(cd.Frames[..^1]));
+            using var response = await Request($"discid/{cd.Id}?inc=recordings+artist-credits&toc={toc}", token);
+            return FromDisc(response.RootElement,cd);
         }
+        async Task<List<Album>?> TrySource(Func<CancellationToken,Task<List<Album>>> find,int seconds)
+        {
+            using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+            try { return await find(deadline.Token); }
+            catch(Exception e) when(e is HttpRequestException or OperationCanceledException or JsonException
+                or InvalidOperationException or KeyNotFoundException)
+            {
+                token.ThrowIfCancellationRequested();
+                return null;
+            }
+        }
+        var store=TrySource(t=>JapanCatalog.Find(Http,cd,title,t),10);
+        var music=TrySource(t=>FindTitle(cd,title,t),8);
+        await Task.WhenAll(music,store);
+        if(music.Result==null && store.Result==null) throw new HttpRequestException();
+        return [..music.Result??[],..store.Result??[]];
+    }
+
+    private static async Task<List<Album>> FindTitle(Disc cd,string title,CancellationToken token)
+    {
         var words = Regex.Replace(title, @"[^\p{L}\p{N}\p{M}]+", " ").Trim();
         if (words.Length == 0) return [];
         string query = Uri.EscapeDataString($"release:\"{words}\" AND status:official");
