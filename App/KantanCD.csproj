@@ -5,6 +5,9 @@
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>../Assets/kantan-cd.ico</ApplicationIcon>
+    <AssemblyName>かんたんCD</AssemblyName>
+    <AssemblyTitle>かんたんCD</AssemblyTitle>
+    <RootNamespace>Kantan</RootNamespace>
     <Product>かんたんCD</Product>
     <Title>かんたんCD</Title>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

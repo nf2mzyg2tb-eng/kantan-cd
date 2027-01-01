@@ -24,7 +24,9 @@ jobs:
       - name: Test UI and Windows MP3 encoder without a drive
         shell: pwsh
         run: |
-          $app = Start-Process .\artifacts\KantanCD.exe -ArgumentList '--smoke-test' -PassThru
+          $exe = Get-Item -LiteralPath '.\artifacts\かんたんCD.exe' -ErrorAction Stop
+          if ($exe.VersionInfo.FileDescription -ne 'かんたんCD') { throw 'Unexpected app title' }
+          $app = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke-test' -PassThru
           if (-not $app.WaitForExit(90000)) { $app.Kill(); throw 'Timed out' }
           if (Test-Path smoke-error.txt) { Get-Content smoke-error.txt }
           if ($app.ExitCode -ne 0) { throw "Smoke test failed ($($app.ExitCode))" }

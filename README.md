@@ -2,18 +2,18 @@
 
 Windows 11 で音楽CDを一枚ずつ、曲名付きのMP3に取り込むためのアプリです。ラベンダー色の画面にジャケットと曲順を並べました。
 
-**開発中のプレビュー版です。実際のCDドライブを使った動作確認はこれからです。**
+**開発中のプレビュー版です。** [紹介サイトと操作デモ](https://harukana.asomana.workers.dev/apps/kantan-cd/)
 
 ## 使い方
 
 1. [配布ページ](https://github.com/nf2mzyg2tb-eng/kantan-cd/releases)から Windows x64 用 ZIP をダウンロードして展開します。
-2. `KantanCD.exe` を開き、音楽CDを入れます。
+2. CDのアイコンの `かんたんCD.exe`（拡張子が非表示の場合は `かんたんCD`）を開き、音楽CDを入れます。
 3. アルバムと曲名が合っていれば「取り込む」を押します。
 4. 全曲の保存が終わると完了音が鳴り、CDが自動排出され、保存フォルダが開きます。次のCDを入れると再び曲名を探します。
 
 Windows 11 x64、音楽CD対応ドライブ、Windows Media Foundation が必要です。CD情報の検索にはインターネットを使います。Codexや開発用ソフトは不要です。アプリにコード署名はありません。配布元とハッシュ値を確認してください。
 
-CDなしで画面を確かめる場合は展開先のPowerShellで `.\KantanCD.exe --demo` を実行します。架空のアルバムを使った画面体験専用で、ドライブと保存先は操作しません。
+CDなしで画面を確かめる場合は展開先のPowerShellで `.\かんたんCD.exe --demo` を実行します。架空のアルバムを使った画面体験専用で、ドライブと保存先は操作しません。
 
 ## 取り込みの仕様
 
@@ -38,4 +38,4 @@ dotnet run --project Tests -c Release
 dotnet publish App/KantanCD.csproj -c Release -o artifacts
 ```
 
-Windows での動作確認には一時フォルダから `KantanCD.exe --smoke-test` を実行します。画面描画と合成PCMのMP3変換を確認し、作業フォルダに preview.png を出力します。音声処理には [NAudio](https://github.com/naudio/NAudio) を使用しています。ライセンスは NOTICE.txt にあります。
+Windows での動作確認には一時フォルダから `かんたんCD.exe --smoke-test` を実行します。画面描画と合成PCMのMP3変換を確認し、作業フォルダに preview.png を出力します。音声処理には [NAudio](https://github.com/naudio/NAudio) を使用しています。ライセンスは NOTICE.txt にあります。
